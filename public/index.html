@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bank Transaction Management</title>
+<style>
+  :root { --bg:#f5f6f8; --card:#fff; --ink:#1c2430; --mute:#6b7685; --line:#e2e6ec; --brand:#0f5c4d; --brand-ink:#fff; --bad:#b42318; --ok:#0f7a4a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#12161c; --card:#1b212a; --ink:#e8ecf2; --mute:#93a0b2; --line:#2b3441; --brand:#3fb59b; --brand-ink:#0b1713; --bad:#ff8a7a; --ok:#5fd39b; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; justify-content:space-between; align-items:center; padding:14px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; }
+  main { max-width:1000px; margin:20px auto; padding:0 16px; display:grid; gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .card h2 { margin:0 0 12px; font-size:15px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:end; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--mute); }
+  input, select, button { font:inherit; padding:8px 10px; border-radius:7px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+  button { background:var(--brand); color:var(--brand-ink); border-color:var(--brand); cursor:pointer; font-weight:600; }
+  button.ghost { background:transparent; color:var(--ink); border-color:var(--line); font-weight:500; }
+  button.small { padding:4px 8px; font-size:12px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); font-size:14px; }
+  th { color:var(--mute); font-weight:500; font-size:12px; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .pos { color:var(--ok); } .neg { color:var(--bad); }
+  .tag { font-size:11px; padding:2px 7px; border-radius:99px; border:1px solid var(--line); color:var(--mute); }
+  #msg { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); padding:10px 16px; border-radius:8px; background:var(--ink); color:var(--bg); display:none; max-width:90vw; }
+  #msg.err { background:var(--bad); color:#fff; }
+  .login { max-width:360px; margin:60px auto; }
+  .login form { display:grid; gap:10px; }
+  .hidden { display:none !important; }
+  .link { background:none; border:none; color:var(--brand); padding:0; text-decoration:underline; cursor:pointer; font-weight:500; }
+  .overflow { overflow-x:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Bank Transaction Management</h1>
+  <div id="who" class="hidden row"><span id="whoText"></span><button class="ghost small" id="logout">Log out</button></div>
+</header>
+
+<div id="msg" role="status"></div>
+
+<!-- Login / register -->
+<section id="authView" class="card login">
+  <h2 id="authTitle">Log in</h2>
+  <form id="authForm">
+    <label>Username <input name="username" required autocomplete="username"></label>
+    <label>Password <input name="password" type="password" required minlength="1" autocomplete="current-password"></label>
+    <div id="regFields" class="hidden" style="display:grid;gap:10px">
+      <label>Full name <input name="name"></label>
+      <label>Email <input name="email" type="email"></label>
+      <label>Phone <input name="phone"></label>
+    </div>
+    <button type="submit" id="authBtn">Log in</button>
+  </form>
+  <p style="color:var(--mute);font-size:13px">
+    <button class="link" id="toggleAuth" type="button">New customer? Register</button>
+  </p>
+</section>
+
+<main id="appView" class="hidden">
+  <!-- Accounts -->
+  <section class="card">
+    <h2>Accounts</h2>
+    <div class="overflow"><table id="accTable"><thead></thead><tbody></tbody></table></div>
+    <form id="newAccForm" class="row" style="margin-top:12px">
+      <label id="custPickWrap" class="hidden">Customer
+        <select id="custPick" name="customerId"></select></label>
+      <label>Type <select name="type"><option>SAVINGS</option><option>CURRENT</option></select></label>
+      <label>Initial deposit <input name="initialDeposit" type="number" min="0" step="0.01" value="0"></label>
+      <button type="submit">Open account</button>
+    </form>
+  </section>
+
+  <!-- Customers (admin) -->
+  <section class="card hidden" id="custCard">
+    <h2>Customers</h2>
+    <div class="overflow"><table id="custTable"><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Phone</th></tr></thead><tbody></tbody></table></div>
+    <form id="newCustForm" class="row" style="margin-top:12px">
+      <label>Name <input name="name" required></label>
+      <label>Email <input name="email" type="email" required></label>
+      <label>Phone <input name="phone"></label>
+      <button type="submit">Add customer</button>
+    </form>
+  </section>
+
+  <!-- Transact -->
+  <section class="card">
+    <h2>Transact</h2>
+    <div class="row">
+      <label>Account <select id="txAcc"></select></label>
+      <label>Action
+        <select id="txAction">
+          <option value="deposit">Deposit</option>
+          <option value="withdraw">Withdraw</option>
+          <option value="transfer">Transfer</option>
+        </select></label>
+      <label id="toWrap" class="hidden">To account number <input id="txTo"></label>
+      <label>Amount <input id="txAmt" type="number" min="0.01" step="0.01"></label>
+      <label>Note <input id="txNote" maxlength="100"></label>
+      <button id="txGo">Submit</button>
+    </div>
+  </section>
+
+  <!-- History -->
+  <section class="card">
+    <h2>Transaction history</h2>
+    <div class="row" style="margin-bottom:12px">
+      <label>Account <select id="hAcc"></select></label>
+      <label>Type <select id="hType"><option value="">All</option><option>DEPOSIT</option><option>WITHDRAWAL</option><option>TRANSFER_OUT</option><option>TRANSFER_IN</option></select></label>
+      <label>From <input id="hFrom" type="date"></label>
+      <label>To <input id="hTo" type="date"></label>
+      <button id="hGo" class="ghost">Apply</button>
+      <button id="hCsv" class="ghost">Download CSV</button>
+    </div>
+    <div class="overflow"><table id="hTable"><thead><tr><th>Date</th><th>Type</th><th class="num">Amount</th><th class="num">Balance</th><th>Counterparty</th><th>Note</th></tr></thead><tbody></tbody></table></div>
+  </section>
+</main>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const money = (n) => Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+let token = sessionStorage.getItem('token');
+let user = JSON.parse(sessionStorage.getItem('user') || 'null');
+let accounts = [];
+let registering = false;
+
+function toast(text, isErr) {
+  const m = $('#msg'); m.textContent = text; m.className = isErr ? 'err' : ''; m.style.display = 'block';
+  clearTimeout(toast.t); toast.t = setTimeout(() => (m.style.display = 'none'), 3500);
+}
+
+async function api(method, path, body) {
+  const res = await fetch(path, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401 && token) { logout(); throw new Error('Session expired, please log in again'); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+// build DOM safely (textContent only; never innerHTML with server data)
+function el(tag, props = {}, ...kids) {
+  const e = document.createElement(tag);
+  Object.assign(e, props);
+  for (const k of kids) e.append(k);
+  return e;
+}
+function fill(tbody, rows) { tbody.replaceChildren(...rows); }
+
+function logout() {
+  token = null; user = null; sessionStorage.clear();
+  show();
+}
+
+function show() {
+  const loggedIn = !!token;
+  $('#authView').classList.toggle('hidden', loggedIn);
+  $('#appView').classList.toggle('hidden', !loggedIn);
+  $('#who').classList.toggle('hidden', !loggedIn);
+  if (loggedIn) {
+    $('#whoText').textContent = `${user.username} (${user.role})`;
+    $('#custCard').classList.toggle('hidden', user.role !== 'admin');
+    $('#custPickWrap').classList.toggle('hidden', user.role !== 'admin');
+    refresh();
+  }
+}
+
+async function refresh() {
+  try {
+    accounts = await api('GET', '/api/accounts');
+    renderAccounts();
+    if (user.role === 'admin') await loadCustomers();
+    loadHistory();
+  } catch (e) { toast(e.message, true); }
+}
+
+function renderAccounts() {
+  const admin = user.role === 'admin';
+  $('#accTable thead').replaceChildren(el('tr', {},
+    ...['Account no.', ...(admin ? ['Customer'] : []), 'Type', 'Status'].map((t) => el('th', { textContent: t })),
+    el('th', { className: 'num', textContent: 'Balance' }),
+    ...(admin ? [el('th', { textContent: 'Actions' })] : [])));
+  fill($('#accTable tbody'), accounts.map((a) => el('tr', {},
+    el('td', { textContent: a.account_number }),
+    ...(admin ? [el('td', { textContent: a.customer_name })] : []),
+    el('td', { textContent: a.type }),
+    el('td', {}, el('span', { className: 'tag', textContent: a.status })),
+    el('td', { className: 'num', textContent: money(a.balance) }),
+    ...(admin ? [el('td', {}, ...statusButtons(a))] : []))));
+
+  const opts = () => accounts.filter((a) => a.status !== 'CLOSED')
+    .map((a) => el('option', { value: a.id, textContent: `${a.account_number} · ${a.type}` }));
+  for (const sel of ['#txAcc', '#hAcc']) {
+    const cur = $(sel).value;
+    $(sel).replaceChildren(...(sel === '#hAcc' ? accounts.map((a) => el('option', { value: a.id, textContent: `${a.account_number} · ${a.type}` })) : opts()));
+    if (cur) $(sel).value = cur;
+  }
+}
+
+function statusButtons(a) {
+  const mk = (label, status) => el('button', {
+    className: 'ghost small', textContent: label, style: 'margin-right:4px',
+    onclick: async () => {
+      try { await api('PATCH', `/api/accounts/${a.id}/status`, { status }); toast(`Account ${label.toLowerCase()}d`); refresh(); }
+      catch (e) { toast(e.message, true); }
+    },
+  });
+  if (a.status === 'CLOSED') return [];
+  return a.status === 'ACTIVE' ? [mk('Freeze', 'FROZEN'), mk('Close', 'CLOSED')] : [mk('Activate', 'ACTIVE'), mk('Close', 'CLOSED')];
+}
+
+async function loadCustomers() {
+  const cs = await api('GET', '/api/customers');
+  fill($('#custTable tbody'), cs.map((c) => el('tr', {}, ...[c.id, c.name, c.email, c.phone || ''].map((v) => el('td', { textContent: v })))));
+  $('#custPick').replaceChildren(...cs.map((c) => el('option', { value: c.id, textContent: `${c.name} (#${c.id})` })));
+}
+
+async function loadHistory() {
+  const id = $('#hAcc').value;
+  if (!id) { fill($('#hTable tbody'), []); return; }
+  const qs = new URLSearchParams();
+  if ($('#hType').value) qs.set('type', $('#hType').value);
+  if ($('#hFrom').value) qs.set('from', $('#hFrom').value);
+  if ($('#hTo').value) qs.set('to', $('#hTo').value);
+  try {
+    const rows = await api('GET', `/api/accounts/${id}/transactions?${qs}`);
+    fill($('#hTable tbody'), rows.map((t) => {
+      const credit = t.type === 'DEPOSIT' || t.type === 'TRANSFER_IN';
+      return el('tr', {},
+        el('td', { textContent: t.created_at.slice(0, 19) }),
+        el('td', { textContent: t.type.replace('_', ' ') }),
+        el('td', { className: 'num ' + (credit ? 'pos' : 'neg'), textContent: (credit ? '+' : '−') + money(t.amount) }),
+        el('td', { className: 'num', textContent: money(t.balance_after) }),
+        el('td', { textContent: t.related_account_number || '' }),
+        el('td', { textContent: t.description || '' }));
+    }));
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---- events ----
+$('#toggleAuth').onclick = () => {
+  registering = !registering;
+  $('#regFields').classList.toggle('hidden', !registering);
+  $('#authTitle').textContent = $('#authBtn').textContent = registering ? 'Register' : 'Log in';
+  $('#toggleAuth').textContent = registering ? 'Have an account? Log in' : 'New customer? Register';
+  for (const n of ['name', 'email']) $('#authForm')[n].required = registering;
+  $('#authForm').password.minLength = registering ? 8 : 1;
+};
+
+$('#authForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  try {
+    if (registering) { await api('POST', '/api/auth/register', f); toast('Registered. Logging in…'); }
+    const r = await api('POST', '/api/auth/login', { username: f.username, password: f.password });
+    token = r.token; user = r.user;
+    sessionStorage.setItem('token', token); sessionStorage.setItem('user', JSON.stringify(user));
+    e.target.reset(); show();
+  } catch (err) { toast(err.message, true); }
+};
+
+$('#logout').onclick = logout;
+
+$('#newAccForm').onsubmit = async (e) => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(e.target));
+  try { await api('POST', '/api/accounts', { ...f, customerId: f.customerId ? Number(f.customerId) : undefined }); toast('Account opened'); refresh(); }
+  catch (err) { toast(err.message, true); }
+};
+
+$('#newCustForm').onsubmit = async (e) => {
+  e.preventDefault();
+  try { await api('POST', '/api/customers', Object.fromEntries(new FormData(e.target))); e.target.reset(); toast('Customer added'); refresh(); }
+  catch (err) { toast(err.message, true); }
+};
+
+$('#txAction').onchange = () => $('#toWrap').classList.toggle('hidden', $('#txAction').value !== 'transfer');
+
+$('#txGo').onclick = async () => {
+  const action = $('#txAction').value;
+  const accountId = Number($('#txAcc').value);
+  const amount = $('#txAmt').value;
+  const description = $('#txNote').value;
+  try {
+    const body = action === 'transfer'
+      ? { fromAccountId: accountId, toAccountNumber: $('#txTo').value.trim(), amount, description }
+      : { accountId, amount, description };
+    const r = await api('POST', `/api/transactions/${action}`, body);
+    toast(`Done. New balance: ${money(r.balance)}`);
+    $('#txAmt').value = ''; $('#txNote').value = ''; $('#txTo').value = '';
+    refresh();
+  } catch (err) { toast(err.message, true); }
+};
+
+$('#hGo').onclick = loadHistory;
+$('#hAcc').onchange = loadHistory;
+$('#hCsv').onclick = async () => {
+  const id = $('#hAcc').value; if (!id) return;
+  const qs = new URLSearchParams();
+  if ($('#hType').value) qs.set('type', $('#hType').value);
+  if ($('#hFrom').value) qs.set('from', $('#hFrom').value);
+  if ($('#hTo').value) qs.set('to', $('#hTo').value);
+  try {
+    const res = await fetch(`/api/accounts/${id}/statement.csv?${qs}`, { headers: { Authorization: 'Bearer ' + token } });
+    if (!res.ok) throw new Error((await res.json()).error || 'Download failed');
+    const url = URL.createObjectURL(await res.blob());
+    const a = el('a', { href: url, download: `statement-${id}.csv` });
+    document.body.append(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  } catch (err) { toast(err.message, true); }
+};
+
+show();
+</script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "bank-transaction-management-system",
+  "version": "1.0.0",
+  "description": "Bank Transaction Management System - Node.js + Express + SQLite",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "license": "MIT",
+  "engines": { "node": ">=22.13" },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^4.19.2",
+    "jsonwebtoken": "^9.0.2"
+  }
+}
